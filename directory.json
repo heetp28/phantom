@@ -1,0 +1,27 @@
+[
+    {
+        "URLs": {},
+        "Files": {
+            "C": "D:/Heet/CodingProjects/C",
+            "C#": "D:/Heet/CodingProjects/C#",
+            "C++": "D:/Heet/CodingProjects/C++",
+            "Java": "D:/Heet/CodingProjects/Java",
+            "Python": "D:/Heet/CodingProjects/Python",
+            "games": "D:/Heet/games",
+            "html": "D:/Heet/CodingProjects/html"
+        },
+        "Apps": {
+            "Krita": "C:/Users/Appex/Desktop/heet/Krita.lnk",
+            "ReturnToRavenhearst": "D:/Heet/games/ravenhearst/Mystery.Case.Files.Return.to.Ravenhearst/Mystery.Case.Files.Return.to.Ravenhearst/Mystery.Case.Files.Return.to.Ravenhearst/ReturnToRavenhearst.exe",
+            "Stardew Valley": "D:/Heet/games/StardewValley/Stardew.Valley.v1.6.15/Stardew.Valley.v1.6.15/Stardew Valley/Stardew Valley.exe",
+            "TLauncher": "C:/Users/Appex/AppData/Roaming/.minecraft/TLauncher.exe",
+            "hollow_knight": "D:/Heet/games/HollowKnight/Hollow.Knight.v1.5.12620/Hollow.Knight.v1.5.12620/Hollow.Knight.v1.5.12620/hollow_knight.exe",
+            "nineSols": "D:/Heet/games/nineSols/Nine.Sols.v2025.12.31/Nine.Sols.v2025.12.31/Nine Sols/NineSols.exe",
+            "reaper": "D:/Heet/Reaper/reaper.exe"
+        },
+        "Other": {}
+    },
+    {
+        "Default": ""
+    }
+]
