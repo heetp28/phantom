@@ -39,15 +39,16 @@ class PairingManager:
         pairing_code: str | None = None,
         max_attempts: int = 5,
         lockout_seconds: float = 30.0,
+        use_db: bool = True,
     ) -> None:
         self._store_path = store_path
+        self._use_db = use_db
         self._pairing_code = pairing_code or self._generate_code()
         self._max_attempts = max_attempts
         self._lockout_seconds = lockout_seconds
         self._failed_attempts: dict[str, list[float]] = {}
         self._devices: dict[str, TrustedDevice] = {}
-        if self._store_path and self._store_path.exists():
-            self._load()
+        self._load()
 
     @property
     def pairing_code(self) -> str:
@@ -130,32 +131,79 @@ class PairingManager:
     def revoke_device(self, device_id: str) -> bool:
         removed = self._devices.pop(device_id, None) is not None
         if removed:
-            self._save()
+            if self._use_db:
+                try:
+                    from phantom.core.database import delete_trusted_device
+                    delete_trusted_device(device_id)
+                except Exception as exc:
+                    logger.warning("Failed to delete trusted device %s from SQLite: %s", device_id, exc)
+            else:
+                self._save()
         return removed
 
+    def _load_json_devices(self, path: Path) -> dict[str, TrustedDevice]:
+        loaded: dict[str, TrustedDevice] = {}
+        raw = json.loads(path.read_text(encoding="utf-8"))
+        if not isinstance(raw, dict):
+            return loaded
+        for device_id, info in raw.items():
+            if not isinstance(info, dict):
+                continue
+            token = info.get("token")
+            if not isinstance(token, str) or not token:
+                continue
+            loaded[device_id] = TrustedDevice(
+                device_id=device_id,
+                device_name=str(info.get("device_name", "Android Device")),
+                token=token,
+                paired_at=float(info.get("paired_at", 0.0)),
+            )
+        return loaded
+
     def _load(self) -> None:
-        if not self._store_path:
+        if self._use_db:
+            try:
+                from phantom.core.database import get_trusted_devices, upsert_trusted_device
+
+                rows = get_trusted_devices()
+                for row in rows:
+                    self._devices[row["device_id"]] = TrustedDevice(
+                        device_id=row["device_id"],
+                        device_name=row["device_name"],
+                        token=row["token"],
+                        paired_at=float(row.get("paired_at", 0.0)),
+                    )
+
+                # One-time migration from legacy JSON file if DB table is empty
+                if not self._devices and self._store_path and self._store_path.is_file():
+                    legacy = self._load_json_devices(self._store_path)
+                    for dev in legacy.values():
+                        self._devices[dev.device_id] = dev
+                        upsert_trusted_device(dev.device_id, dev.device_name, dev.token, dev.paired_at)
+                    if legacy:
+                        logger.info("Migrated %d trusted controller device(s) into SQLite.", len(legacy))
+                return
+            except Exception as exc:
+                logger.warning("SQLite trusted devices unavailable, falling back to JSON: %s", exc)
+
+        if not self._store_path or not self._store_path.exists():
             return
         try:
-            raw = json.loads(self._store_path.read_text(encoding="utf-8"))
-            if not isinstance(raw, dict):
-                return
-            for device_id, info in raw.items():
-                if not isinstance(info, dict):
-                    continue
-                token = info.get("token")
-                if not isinstance(token, str) or not token:
-                    continue
-                self._devices[device_id] = TrustedDevice(
-                    device_id=device_id,
-                    device_name=str(info.get("device_name", "Android Device")),
-                    token=token,
-                    paired_at=float(info.get("paired_at", 0.0)),
-                )
+            self._devices = self._load_json_devices(self._store_path)
         except Exception as exc:
             logger.warning("Failed to load trusted devices from %s: %s", self._store_path, exc)
 
     def _save(self) -> None:
+        if self._use_db:
+            try:
+                from phantom.core.database import upsert_trusted_device
+
+                for d in self._devices.values():
+                    upsert_trusted_device(d.device_id, d.device_name, d.token, d.paired_at)
+                return
+            except Exception as exc:
+                logger.warning("Failed to save trusted devices to SQLite: %s", exc)
+
         if not self._store_path:
             return
         try:

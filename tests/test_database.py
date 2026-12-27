@@ -32,8 +32,8 @@ def test_initialize_database(temp_db: Path):
         assert "launch_profiles" in names
         assert "settings" in names
         assert "activity_log" in names
-        assert "backup_jobs" in names
-        assert "backup_history" in names
+        assert "launcher_items" in names
+        assert "controller_trusted_devices" in names
         assert "knowledge_documents" in names
         assert "knowledge_chunks" in names
         assert "file_search_index" in names
@@ -62,3 +62,47 @@ def test_activity_logging(temp_db: Path):
     assert len(recent) == 2
     assert recent[0]["action"] == "Action 2"
     assert recent[1]["action"] == "Action 1"
+
+
+def test_pairing_manager_sqlite_and_legacy_migration(tmp_path: Path, monkeypatch):
+    import json
+    from phantom.core.database import delete_trusted_device, get_trusted_devices
+    from phantom.modules.controller.pairing import PairingManager
+
+    test_db = tmp_path / "pairing_test.db"
+    initialize_database(test_db)
+    monkeypatch.setattr("phantom.core.database.get_database_path", lambda: test_db)
+
+    legacy_json = tmp_path / "controller_trusted_devices.json"
+    legacy_json.write_text(
+        json.dumps({
+            "dev-1": {
+                "device_name": "Pixel 9",
+                "token": "tok-legacy-123",
+                "paired_at": 1700000000.0,
+            }
+        }),
+        encoding="utf-8",
+    )
+
+    pm = PairingManager(store_path=legacy_json, pairing_code="123456", use_db=True)
+    devices = pm.list_devices()
+    assert len(devices) == 1
+    assert devices[0].device_id == "dev-1"
+    assert devices[0].device_name == "Pixel 9"
+
+    # Verify it was migrated into SQLite
+    db_rows = get_trusted_devices()
+    assert len(db_rows) == 1
+    assert db_rows[0]["token"] == "tok-legacy-123"
+
+    # Pair a second device and confirm persistence
+    dev2, created = pm.authenticate_or_pair("127.0.0.1", "dev-2", "Galaxy", pairing_code="123456")
+    assert created
+    assert len(get_trusted_devices()) == 2
+
+    # Revoke removes from SQLite too
+    assert pm.revoke_device("dev-1")
+    assert len(get_trusted_devices()) == 1
+    assert delete_trusted_device("dev-2")
+    assert get_trusted_devices() == []

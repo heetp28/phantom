@@ -144,20 +144,18 @@ def test_settings_page_scroll_and_uncompressed_fields(qapp, monkeypatch):
 
     # Check uncompressed input fields
     assert page.editor_input.minimumHeight() >= 36
-    assert page.lan_url_display.minimumHeight() >= 36
-    assert page.token_display.minimumHeight() >= 36
     assert page.ollama_url_input.minimumHeight() >= 36
-    assert "http://" in page.lan_url_display.text()
+    assert page.ollama_model_input.minimumHeight() >= 36
 
     # Test settings load and save
     page.save_settings()
 
 
-def test_network_lan_ip_and_companion_urls():
-    from phantom.core.config import DEFAULT_API_HOST, DEFAULT_API_PORT, get_local_ip
+def test_network_lan_ip_helper():
+    from phantom.core.network import get_all_lan_ips, get_local_ip
 
-    assert DEFAULT_API_HOST == "0.0.0.0"
     lan_ip = get_local_ip()
     assert isinstance(lan_ip, str)
-    assert len(lan_ip.split(".")) == 4  # Valid IPv4 format
+    assert len(lan_ip.split(".")) == 4
+    assert isinstance(get_all_lan_ips(), list)
 

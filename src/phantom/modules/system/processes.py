@@ -18,7 +18,6 @@ COMMON_DEV_PORTS = {
     5174: "Vite Alt",
     8000: "Django / FastAPI / PHP",
     8080: "Java / Spring / Tomcat",
-    8765: "Phantom Companion API",
     8888: "Jupyter Notebook",
     9000: "SonarQube / PHP-FPM",
     11434: "Ollama Local LLM",

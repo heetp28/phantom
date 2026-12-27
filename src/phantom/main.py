@@ -1,7 +1,6 @@
 import sys
 from PySide6.QtWidgets import QApplication
 
-from phantom.api.routes import run_api_server, stop_api_server
 from phantom.core.config import APP_NAME, APP_VERSION
 from phantom.core.database import initialize_database, log_activity
 from phantom.core.logging import get_logger, setup_logging
@@ -21,13 +20,7 @@ def main() -> None:
     initialize_database()
     log_activity("Started Phantom", f"Session launched (v{APP_VERSION})")
 
-    # 2. Launch Local Companion API daemon on localhost:8765
-    try:
-        run_api_server()
-    except Exception as exc:
-        logger.warning("Could not launch companion API daemon: %s", exc)
-
-    # 2b. Launch Wireless Controller server (TCP 47500 / UDP 47501 / Discovery 47502)
+    # 2. Launch Wireless Controller server (TCP 47500 / UDP 47501 / Discovery 47502)
     try:
         controller_manager.start()
     except Exception as exc:
@@ -38,7 +31,7 @@ def main() -> None:
     app.setApplicationName(APP_NAME)
     app.setApplicationVersion(APP_VERSION)
     app.setOrganizationName("PhantomHub")
-    # Prevent closing child/overlay windows (like Blackboard or Scratchpad) or minimizing to tray from terminating Phantom
+    # Prevent closing child/overlay windows (like Blackboard or Quick Notes) or minimizing to tray from terminating Phantom
     app.setQuitOnLastWindowClosed(False)
 
     window = PhantomMainWindow()
@@ -50,7 +43,6 @@ def main() -> None:
     logger.info("Shutting down Phantom...")
     controller_manager.stop()
     server_manager.stop_all()
-    stop_api_server()
     sys.exit(exit_code)
 
 

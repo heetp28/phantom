@@ -1,8 +1,6 @@
 from pathlib import Path
 import pytest
-from fastapi.testclient import TestClient
 
-from phantom.api.routes import app
 from phantom.core.database import initialize_database
 from phantom.modules.projects.detector import (
     detect_available_scripts,
@@ -14,9 +12,6 @@ from phantom.modules.servers.profiles import (
     get_launch_profiles,
 )
 from phantom.modules.system.processes import free_port
-
-
-client = TestClient(app)
 
 
 @pytest.fixture(autouse=True)
@@ -101,24 +96,3 @@ def test_get_git_commit_history_non_git(tmp_path: Path):
     proj_dir.mkdir()
     history = get_git_commit_history(proj_dir)
     assert history == []
-
-
-def test_api_server_and_port_routes():
-    # Test profiles endpoint
-    resp = client.get("/api/profiles")
-    assert resp.status_code == 200
-    assert isinstance(resp.json(), list)
-
-    # Test free port endpoint with invalid port
-    resp = client.post("/api/ports/0/free")
-    assert resp.status_code == 400
-
-    # Test free port endpoint with unused port
-    resp = client.post("/api/ports/59999/free")
-    assert resp.status_code == 400
-    assert "No active process" in resp.json()["detail"]
-
-    # Test stopping inactive/nonexistent server
-    resp = client.post("/api/servers/99999/stop")
-    assert resp.status_code == 200
-    assert resp.json()["status"] == "stopped"

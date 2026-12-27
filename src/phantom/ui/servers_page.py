@@ -1,4 +1,4 @@
-from typing import Any
+from typing import Any, Callable
 
 from PySide6.QtCore import QTimer, Qt
 from PySide6.QtWidgets import (
@@ -98,9 +98,14 @@ class LaunchProfileDialog(QDialog):
 class ServersPage(QWidget):
     """Development server management and live terminal log monitor."""
 
-    def __init__(self, parent: QWidget | None = None) -> None:
+    def __init__(
+        self,
+        ai_callback: Callable[..., None] | None = None,
+        parent: QWidget | None = None,
+    ) -> None:
         super().__init__(parent)
         self._selected_profile_id: int | None = None
+        self.ai_callback = ai_callback
         self._build_ui()
 
         # Update log viewer and statuses
@@ -200,6 +205,11 @@ class ServersPage(QWidget):
         self.log_title.setStyleSheet("font-weight: 700; color: #a78bfa; font-size: 13px;")
         log_head.addWidget(self.log_title)
         log_head.addStretch()
+
+        btn_explain_log = QPushButton("🤖 Explain Logs")
+        btn_explain_log.setToolTip("Send recent console output to Phantom AI for diagnosis")
+        btn_explain_log.clicked.connect(self._explain_logs_with_ai)
+        log_head.addWidget(btn_explain_log)
 
         btn_clear_log = QPushButton("Clear Console")
         btn_clear_log.clicked.connect(self._clear_logs)
@@ -345,3 +355,14 @@ class ServersPage(QWidget):
 
     def _clear_logs(self) -> None:
         self.terminal_view.clear()
+
+    def _explain_logs_with_ai(self) -> None:
+        if not self.ai_callback:
+            return
+        text = self.terminal_view.toPlainText().strip()
+        if not text:
+            QMessageBox.information(self, "No Console Output", "Start a server or select one with logs first.")
+            return
+        tail = "\n".join(text.splitlines()[-40:])
+        prompt = f"Explain any errors or warnings in these recent server logs and suggest a fix:\n\n{tail}"
+        self.ai_callback(prompt)

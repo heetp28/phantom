@@ -40,11 +40,9 @@ def get_default_workspace() -> str:
 
 
 def set_default_workspace(path: str) -> None:
-    """Set the default workspace folder."""
+    """Set the default workspace folder in SQLite."""
     set_setting("launcher_default_path", path.strip())
     log_activity("Updated Default Workspace", path.strip())
-    # Update directory.json if available
-    export_to_directory_json()
 
 
 def get_all_launcher_items() -> dict[str, dict[str, str]]:
@@ -82,7 +80,6 @@ def add_launcher_bookmark(category: str, name: str, target: str) -> tuple[bool, 
     try:
         db_add_launcher_item(category_clean, name_clean, target_clean)
         log_activity("Added Bookmark", f"[{category_clean}] {name_clean} -> {target_clean}")
-        export_to_directory_json()
         return True, f"Bookmark '{name_clean}' added to {category_clean}."
     except Exception as exc:
         logger.error("Failed adding launcher bookmark: %s", exc)
@@ -95,7 +92,6 @@ def remove_launcher_bookmark(category: str, name: str) -> tuple[bool, str]:
         deleted = db_delete_launcher_item(category.strip(), name.strip())
         if deleted:
             log_activity("Removed Bookmark", f"[{category}] {name}")
-            export_to_directory_json()
             return True, f"Bookmark '{name}' removed."
         return False, f"Bookmark '{name}' not found."
     except Exception as exc:
@@ -158,10 +154,9 @@ def launch_default_workspace() -> tuple[bool, str]:
 
 
 def sync_launcher_with_directory_json() -> None:
-    """Import bookmarks and default workspace from directory.json into SQLite."""
+    """One-time import of bookmarks and default workspace from legacy directory.json into SQLite."""
     json_path = get_directory_json_path()
     if not json_path.is_file():
-        # Provide default starter bookmarks if completely new
         starter_bookmarks = [
             ("URLs", "Google", "https://www.google.com/"),
             ("URLs", "GitHub", "https://github.com/"),
@@ -172,7 +167,6 @@ def sync_launcher_with_directory_json() -> None:
                 db_add_launcher_item(cat, name, target)
             except Exception:
                 pass
-        export_to_directory_json()
         return
 
     try:
