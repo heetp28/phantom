@@ -55,6 +55,8 @@ AUTHENTICATED_TYPES = frozenset({
     "text_input",
     "key",
     "set_gamepad_mapping",
+    "clipboard_get",
+    "clipboard_set",
     "release_all",
 })
 

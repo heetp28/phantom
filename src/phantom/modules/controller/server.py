@@ -370,6 +370,20 @@ class PhantomServer:
                 )
             return None if is_udp else {"type": "ack", "for": "set_gamepad_mapping"}
 
+        if msg_type == "clipboard_set":
+            from .input_clipboard import set_clipboard_text
+            text = parse_text_input(msg)
+            ok = set_clipboard_text(text)
+            return None if is_udp else {"type": "ack", "for": "clipboard_set", "ok": ok}
+
+        if msg_type == "clipboard_get":
+            from .input_clipboard import get_clipboard_text
+            return {
+                "type": "clipboard_data",
+                "session_id": session.session_id,
+                "text": get_clipboard_text()[:4096],
+            }
+
         if msg_type == "release_all":
             self.inputs.release_all()
             session.released = True

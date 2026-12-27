@@ -24,6 +24,16 @@ netsh advfirewall firewall add rule name="Phantom Controller TCP" dir=in action=
 netsh advfirewall firewall delete rule name="Phantom Controller UDP" >nul 2>&1
 netsh advfirewall firewall add rule name="Phantom Controller UDP" dir=in action=allow protocol=UDP localport=47501-47502
 
+echo Adding Windows Defender Firewall Rules for Phantom Engine v2 (TCP 47503, UDP 47504)...
+netsh advfirewall firewall delete rule name="Phantom Engine v2 TCP" >nul 2>&1
+netsh advfirewall firewall add rule name="Phantom Engine v2 TCP" dir=in action=allow protocol=TCP localport=47503
+netsh advfirewall firewall delete rule name="Phantom Engine v2 UDP" >nul 2>&1
+netsh advfirewall firewall add rule name="Phantom Engine v2 UDP" dir=in action=allow protocol=UDP localport=47504
+
+echo Adding Windows Defender Firewall Rule for Screen Mirror (TCP 47507)...
+netsh advfirewall firewall delete rule name="Phantom Screen Mirror" >nul 2>&1
+netsh advfirewall firewall add rule name="Phantom Screen Mirror" dir=in action=allow protocol=TCP localport=47507
+
 echo.
 if %errorlevel% equ 0 (
     echo [SUCCESS] Port 8765 is now successfully OPEN in Windows Defender Firewall!

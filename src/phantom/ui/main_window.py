@@ -29,6 +29,7 @@ from phantom.modules.launcher.manager import (
     launch_default_workspace,
     launch_target,
 )
+from phantom.modules.controller.input_clipboard import get_clipboard_text, set_clipboard_text
 from phantom.modules.controller.manager import controller_manager
 from phantom.modules.servers.manager import server_manager
 from phantom.modules.system.monitor import system_monitor
@@ -46,6 +47,53 @@ from phantom.ui.servers_page import ServersPage
 from phantom.ui.settings_page import SettingsPage
 from phantom.ui.styles import APP_STYLE
 from phantom.ui.system_page import SystemPage
+
+
+class SharedClipboardDialog(QDialog):
+    """Common clipboard dialog shared between Phantom Cockpit and Phantom Controller."""
+
+    def __init__(self, parent: QWidget | None = None) -> None:
+        super().__init__(parent)
+        self.setWindowTitle("Phantom Common Clipboard")
+        self.resize(520, 360)
+        layout = QVBoxLayout(self)
+
+        lbl = QLabel("Common Clipboard (synced with your connected phone):")
+        lbl.setStyleSheet("color: #38bdf8; font-weight: bold; font-size: 13px;")
+        layout.addWidget(lbl)
+
+        self.editor = QTextEdit()
+        self.editor.setPlaceholderText("Text here is shared between your PC and Phantom Controller...")
+        current = get_clipboard_text() or get_setting("common_clipboard", "")
+        self.editor.setText(current)
+        layout.addWidget(self.editor, 1)
+
+        btn_row = QHBoxLayout()
+        btn_refresh = QPushButton("↻ Read PC Clipboard")
+        btn_refresh.clicked.connect(self._read_pc)
+        btn_apply = QPushButton("📋 Copy to PC Clipboard")
+        btn_apply.clicked.connect(self._write_pc)
+        btn_clear = QPushButton("Clear")
+        btn_clear.clicked.connect(self._clear)
+        btn_row.addWidget(btn_refresh)
+        btn_row.addWidget(btn_apply)
+        btn_row.addWidget(btn_clear)
+        layout.addLayout(btn_row)
+
+    def _read_pc(self) -> None:
+        text = get_clipboard_text()
+        if text:
+            self.editor.setText(text)
+            set_setting("common_clipboard", text)
+
+    def _write_pc(self) -> None:
+        text = self.editor.toPlainText()
+        set_clipboard_text(text)
+        set_setting("common_clipboard", text)
+
+    def _clear(self) -> None:
+        self.editor.clear()
+        set_setting("common_clipboard", "")
 
 
 class ScratchpadDialog(QDialog):
@@ -284,6 +332,10 @@ class PhantomMainWindow(QMainWindow):
         act_scratchpad.triggered.connect(self._open_scratchpad)
         self.tray_menu.addAction(act_scratchpad)
 
+        act_clipboard = QAction("📋 Common Clipboard", self)
+        act_clipboard.triggered.connect(self._open_common_clipboard)
+        self.tray_menu.addAction(act_clipboard)
+
         self.tray_menu.addSeparator()
 
         act_manage_bm = QAction("⚙ Manage Bookmarks...", self)
@@ -372,6 +424,14 @@ class PhantomMainWindow(QMainWindow):
             self.page_controller.refresh_status()
         elif index == 9:
             self.page_settings.load_settings()
+
+    def _open_common_clipboard(self) -> None:
+        """Open common PC/Phone clipboard dialog from tray."""
+        if not hasattr(self, "_clipboard_dlg") or self._clipboard_dlg is None:
+            self._clipboard_dlg = SharedClipboardDialog(self)
+        self._clipboard_dlg._read_pc()
+        self._clipboard_dlg.show()
+        self._clipboard_dlg.activateWindow()
 
     def _open_scratchpad(self) -> None:
         """Open persistent developer scratchpad window."""

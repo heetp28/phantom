@@ -3,9 +3,13 @@
 from __future__ import annotations
 
 import asyncio
+import json
 import logging
 import socket
+import subprocess
+import sys
 import threading
+import urllib.request
 from pathlib import Path
 from typing import Any
 
@@ -43,6 +47,7 @@ class ControllerServerManager:
         self._loop: asyncio.AbstractEventLoop | None = None
         self._server: PhantomServer | None = None
         self._bt_server: BluetoothRfcommServer | None = None
+        self._engine_proc: subprocess.Popen[bytes] | None = None
         self._stop_event: asyncio.Event | None = None
         self._ready = threading.Event()
         self._error: str | None = None
@@ -50,6 +55,56 @@ class ControllerServerManager:
         base = data_dir or (Path(__file__).resolve().parents[4] / "data")
         self._store_path = base / "controller_trusted_devices.json"
         self.pairing = PairingManager(store_path=self._store_path)
+
+    def _find_engine_exe(self) -> Path | None:
+        candidates = [
+            Path(__file__).resolve().parents[4] / "assets" / "phantom_engine.exe",
+            Path(__file__).resolve().parents[4] / "data" / "phantom_engine.exe",
+            Path(r"D:\Heet\CodingProjects\Controller\engine\target\release\phantom_engine.exe"),
+        ]
+        for path in candidates:
+            if path.is_file():
+                return path
+        return None
+
+    def _start_engine(self) -> None:
+        if self._engine_proc is not None and self._engine_proc.poll() is None:
+            return
+        exe = self._find_engine_exe()
+        if exe is None:
+            return
+        try:
+            creationflags = subprocess.CREATE_NO_WINDOW if sys.platform == "win32" else 0
+            self._engine_proc = subprocess.Popen(
+                [str(exe)],
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+                creationflags=creationflags,
+            )
+            logger.info("Started Rust phantom_engine.exe from %s", exe)
+        except Exception as exc:
+            logger.warning("Could not start phantom_engine.exe: %s", exc)
+            self._engine_proc = None
+
+    def _stop_engine(self) -> None:
+        proc = self._engine_proc
+        self._engine_proc = None
+        if proc is not None and proc.poll() is None:
+            try:
+                proc.terminate()
+                proc.wait(timeout=2.0)
+            except Exception:
+                try:
+                    proc.kill()
+                except Exception:
+                    pass
+
+    def _query_engine_ipc(self) -> dict[str, Any] | None:
+        try:
+            with urllib.request.urlopen("http://127.0.0.1:47505/status", timeout=0.35) as resp:
+                return json.loads(resp.read().decode("utf-8"))
+        except Exception:
+            return None
 
     @property
     def is_running(self) -> bool:
@@ -112,9 +167,11 @@ class ControllerServerManager:
             self._thread.start()
 
         self._ready.wait(timeout=3.0)
+        self._start_engine()
         return self.is_running
 
     def stop(self) -> None:
+        self._stop_engine()
         with self._lock:
             loop = self._loop
             stop_event = self._stop_event
@@ -140,6 +197,19 @@ class ControllerServerManager:
 
     def get_status(self) -> dict[str, Any]:
         srv = self._server
+        engine = self._query_engine_ipc()
+        active_sessions = (
+            [
+                {
+                    "session_id": s.session_id,
+                    "device_name": s.device_name,
+                    "client_ip": s.client_ip,
+                }
+                for s in srv.sessions._sessions.values()
+            ]
+            if srv
+            else []
+        )
         return {
             "running": self.is_running,
             "error": self._error,
@@ -149,8 +219,12 @@ class ControllerServerManager:
             "udp_port": srv.udp_port if srv else DEFAULT_UDP_PORT,
             "discovery_port": DEFAULT_DISCOVERY_PORT,
             "pairing_code": self.pairing.pairing_code,
-            "active_sessions": srv.sessions.active_count() if srv else 0,
+            "active_sessions": len(active_sessions),
+            "connected_clients": active_sessions,
             "trusted_devices": self.pairing.list_devices(),
+            "engine_running": engine is not None,
+            "engine_file_port": engine.get("file_port", 47503) if engine else 47503,
+            "engine_roots": [r.get("id", "") for r in engine.get("roots", [])] if engine else [],
         }
 
 
