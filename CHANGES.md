@@ -318,3 +318,27 @@ tests/test_ui.py::test_main_window_pages_instantiation PASSED            [100%]
 
 
 
+
+---
+
+## 9. Simplification Pass & Unified SQLite Storage
+
+### 9.1 Removed Features & Dead Code
+- Removed the unused HTTP Mobile Companion server (`src/phantom/api/`, `Allow_Firewall.bat`, `tests/test_api.py`) and dropped `fastapi`, `uvicorn`, `pydantic` from `pyproject.toml` and `requirements.txt`.
+- Removed Backups & Safety (`src/phantom/modules/backup/`, `src/phantom/ui/backup_page.py`, `tests/test_backup.py`).
+- Removed legacy v0.1 duplicates (`src/phantom/main_window.py`, `src/phantom/database.py`, `src/phantom/project_manager.py`, root `file.ico`) and deduplicated IP lookup in `controller/manager.py`.
+- Moved helper `.bat` scripts into `scripts/` and updated their paths to resolve from the repo root (`%~dp0..`) and `assets\file.ico`.
+
+### 9.2 Streamlined Navigation & Efficiency
+- Reduced sidebar from **10 → 7 pages**: `Dashboard`, `Projects & Servers`, `System & Ports`, `Document Summary`, `Phantom AI`, `Controller`, `Settings`.
+- Merged **Projects** + **Server Control** into one tabbed `ProjectsPage`.
+- Converted **Universal Search** into a floating `Ctrl+K` popup (`SearchDialog`).
+- Merged **Scratchpad** + **Common Clipboard** into one tabbed `QuickNotesDialog`.
+- Renamed **College Library** → **Document Summary & Stored Documents**.
+- Lazy-loaded pages in `PhantomMainWindow` and consolidated header/dashboard polling into one tray-aware timer that pauses when hidden in the system tray.
+
+### 9.3 Unified SQLite Storage (`phantom.db`)
+- Added `controller_trusted_devices` table and helpers in `src/phantom/core/database.py`.
+- Updated `PairingManager` (`src/phantom/modules/controller/pairing.py`) to persist paired devices in SQLite with automatic one-time migration from `data/controller_trusted_devices.json`.
+- Updated `src/phantom/modules/launcher/manager.py` to use SQLite (`launcher_items`) as the single source of truth, stopping dual-writes to `directory.json` (one-time import retained for legacy files).
+- Updated `README.md` to reflect the current architecture, scripts, and unified database path.

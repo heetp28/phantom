@@ -25,17 +25,7 @@ from .server import PhantomServer, ServerConfig
 logger = logging.getLogger(__name__)
 
 
-def _get_local_ips() -> list[str]:
-    ips: list[str] = []
-    try:
-        hostname = socket.gethostname()
-        for info in socket.getaddrinfo(hostname, None, socket.AF_INET):
-            ip = info[4][0]
-            if ip not in ips and not ip.startswith("127."):
-                ips.append(ip)
-    except OSError:
-        pass
-    return ips or ["127.0.0.1"]
+from phantom.core.network import get_all_lan_ips as _get_local_ips
 
 
 class ControllerServerManager:

@@ -1,5 +1,5 @@
 from pathlib import Path
-from typing import Any
+from typing import Any, Callable
 
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (
@@ -38,13 +38,18 @@ from phantom.modules.knowledge.retrieval import (
 class KnowledgePage(QWidget):
     """College Knowledge Base, study note parser, and flashcard generator."""
 
-    def __init__(self, parent: QWidget | None = None) -> None:
+    def __init__(
+        self,
+        ai_callback: Callable[..., None] | None = None,
+        parent: QWidget | None = None,
+    ) -> None:
         super().__init__(parent)
         self._selected_doc_id: int | None = None
         self._deck_cards: list[dict[str, Any]] = []
         self._deck_idx: int = 0
         self._deck_flipped: bool = False
         self._mastered: set[int] = set()
+        self.ai_callback = ai_callback
 
         self._build_ui()
         self.refresh_documents()
@@ -57,16 +62,16 @@ class KnowledgePage(QWidget):
         # Header
         header = QHBoxLayout()
         title_box = QVBoxLayout()
-        title = QLabel("College Study Library & Knowledge Base")
+        title = QLabel("Document Summary & Stored Documents")
         title.setObjectName("headerTitle")
-        subtitle = QLabel("Import lecture PDFs, slides, and notes. Extract text and auto-generate revision flashcards.")
+        subtitle = QLabel("Import PDFs, slides, and notes. Extract text and auto-generate summaries and flashcards.")
         subtitle.setObjectName("headerSubtitle")
         title_box.addWidget(title)
         title_box.addWidget(subtitle)
         header.addLayout(title_box)
         header.addStretch()
 
-        btn_import = QPushButton("+ Import Study Document")
+        btn_import = QPushButton("+ Import Document")
         btn_import.setObjectName("primary")
         btn_import.clicked.connect(self._import_document_dialog)
 
@@ -127,6 +132,10 @@ class KnowledgePage(QWidget):
         self.summary_text = QTextEdit()
         self.summary_text.setReadOnly(True)
         ts_layout.addWidget(self.summary_text)
+        btn_ai_sum = QPushButton("🤖 Summarize with Phantom AI")
+        btn_ai_sum.setObjectName("primary")
+        btn_ai_sum.clicked.connect(self._ask_ai_summary)
+        ts_layout.addWidget(btn_ai_sum)
         self.tabs.addTab(tab_summary, "📖 Revision Summary")
 
         # Tab 2: Interactive Flashcards Deck
@@ -298,6 +307,17 @@ class KnowledgePage(QWidget):
             QMessageBox.information(self, "Import Successful", "Document imported and indexed into study library!")
         except Exception as exc:
             QMessageBox.critical(self, "Import Error", str(exc))
+
+    def _ask_ai_summary(self) -> None:
+        if not self.ai_callback:
+            return
+        if self._selected_doc_id is None:
+            QMessageBox.information(self, "Select Document", "Please select a document first.")
+            return
+        self.ai_callback(
+            "Summarize this focused document with key definitions, takeaways, and page citations.",
+            doc_id=self._selected_doc_id,
+        )
 
     def _delete_selected_doc(self) -> None:
         if self._selected_doc_id is None:

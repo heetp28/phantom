@@ -131,32 +131,13 @@ def initialize_database(db_path: Path | str | None = None) -> None:
             )
         """)
 
-        # 6. Backup Jobs & History tables
+        # 6. Trusted Controller Devices table
         conn.execute("""
-            CREATE TABLE IF NOT EXISTS backup_jobs (
-                id INTEGER PRIMARY KEY AUTOINCREMENT,
-                name TEXT NOT NULL,
-                source TEXT NOT NULL,
-                destination TEXT NOT NULL,
-                schedule TEXT DEFAULT 'manual',
-                retention_count INTEGER DEFAULT 5,
-                last_run TEXT DEFAULT '',
-                status TEXT DEFAULT 'idle',
-                created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
-            )
-        """)
-
-        conn.execute("""
-            CREATE TABLE IF NOT EXISTS backup_history (
-                id INTEGER PRIMARY KEY AUTOINCREMENT,
-                job_id INTEGER REFERENCES backup_jobs(id) ON DELETE SET NULL,
-                archive_name TEXT NOT NULL,
-                archive_path TEXT NOT NULL,
-                size_bytes INTEGER DEFAULT 0,
-                file_count INTEGER DEFAULT 0,
-                checksum TEXT DEFAULT '',
-                status TEXT NOT NULL DEFAULT 'completed',
-                timestamp TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+            CREATE TABLE IF NOT EXISTS controller_trusted_devices (
+                device_id TEXT PRIMARY KEY,
+                device_name TEXT NOT NULL,
+                token TEXT NOT NULL,
+                paired_at REAL NOT NULL DEFAULT 0.0
             )
         """)
 
@@ -295,4 +276,40 @@ def delete_launcher_item_by_id(item_id: int, db_path: Path | str | None = None) 
     """Delete a launcher bookmark item by primary key."""
     with db_session(db_path) as conn:
         cur = conn.execute("DELETE FROM launcher_items WHERE id = ?", (item_id,))
+        return cur.rowcount > 0
+
+
+# Controller Trusted Devices Helpers
+def get_trusted_devices(db_path: Path | str | None = None) -> list[dict[str, Any]]:
+    """Return all paired controller devices stored in SQLite."""
+    with db_session(db_path) as conn:
+        rows = conn.execute(
+            "SELECT device_id, device_name, token, paired_at FROM controller_trusted_devices ORDER BY paired_at DESC"
+        ).fetchall()
+        return [dict(r) for r in rows]
+
+
+def upsert_trusted_device(
+    device_id: str,
+    device_name: str,
+    token: str,
+    paired_at: float,
+    db_path: Path | str | None = None,
+) -> None:
+    """Insert or update a paired controller device in SQLite."""
+    with db_session(db_path) as conn:
+        conn.execute("""
+            INSERT INTO controller_trusted_devices (device_id, device_name, token, paired_at)
+            VALUES (?, ?, ?, ?)
+            ON CONFLICT(device_id) DO UPDATE SET
+                device_name = excluded.device_name,
+                token = excluded.token,
+                paired_at = excluded.paired_at
+        """, (device_id, device_name, token, paired_at))
+
+
+def delete_trusted_device(device_id: str, db_path: Path | str | None = None) -> bool:
+    """Delete a paired controller device from SQLite."""
+    with db_session(db_path) as conn:
+        cur = conn.execute("DELETE FROM controller_trusted_devices WHERE device_id = ?", (device_id,))
         return cur.rowcount > 0

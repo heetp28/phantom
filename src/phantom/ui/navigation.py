@@ -36,18 +36,15 @@ class SidebarNavigation(QWidget):
         subtitle.setObjectName("sidebarSubtitle")
         layout.addWidget(subtitle)
 
-        # Navigation Items (Label, Icon, Index)
+        # Navigation Items (Label, Index)
         nav_items = [
             ("⌂  Dashboard", 0),
-            ("▣  Projects", 1),
-            ("⌕  Universal Search", 2),
-            ("⚡  System & Ports", 3),
-            ("🚀  Server Control", 4),
-            ("📚  College Library", 5),
-            ("🛡️  Backups & Safety", 6),
-            ("🤖  Phantom AI", 7),
-            ("🎮  Controller", 8),
-            ("⚙  Settings", 9),
+            ("▣  Projects & Servers", 1),
+            ("⚡  System & Ports", 2),
+            ("📄  Document Summary", 3),
+            ("🤖  Phantom AI", 4),
+            ("🎮  Controller", 5),
+            ("⚙  Settings", 6),
         ]
 
         for label, idx in nav_items:

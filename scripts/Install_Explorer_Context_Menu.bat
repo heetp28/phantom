@@ -3,11 +3,10 @@
 title Phantom - Install File Explorer Context Menu
 setlocal
 
-set "ROOT=%~dp0"
-if "%ROOT:~-1%"=="\" set "ROOT=%ROOT:~0,-1%"
+for %%I in ("%~dp0..") do set "ROOT=%%~fI"
 
 set "SCRIPT=%ROOT%\src\phantom\modules\launcher\add_bookmark_cli.py"
-set "ICON=%ROOT%\file.ico"
+set "ICON=%ROOT%\assets\file.ico"
 
 if exist "%ROOT%\.venv\Scripts\pythonw.exe" (
     set "PYW=%ROOT%\.venv\Scripts\pythonw.exe"

@@ -22,12 +22,19 @@ def test_main_window_pages_instantiation(qapp, tmp_path: Path, monkeypatch):
     monkeypatch.setattr("phantom.core.database.get_database_path", lambda: test_db)
 
     window = PhantomMainWindow()
-    assert window.pages.count() == 9
+    assert window.pages.count() == 7
+
+    # Lazy loading: only Dashboard should be instantiated before visiting other pages
+    assert list(window._loaded_pages.keys()) == [0]
 
     # Switch across all pages and verify no runtime exceptions
-    for i in range(9):
+    for i in range(7):
         window.show_page(i)
         assert window.pages.currentIndex() == i
+        assert i in window._loaded_pages
+
+    # Verify merged Projects & Servers tabs
+    assert window.page_projects.tabs.count() == 2
 
 
 def test_launcher_dialogs_instantiation(qapp, tmp_path: Path, monkeypatch):
@@ -86,10 +93,6 @@ def test_dashboard_page_scroll_and_uncompressed_layout(qapp, tmp_path: Path, mon
     # Check uncompressed heights for projects and activity list
     assert page.projects_list.minimumHeight() >= 240
     assert page.activity_list.minimumHeight() >= 200
-
-    # Check mobile companion URL
-    assert "http://" in page.url_label.text()
-    assert ":8765" in page.url_label.text()
 
     page.refresh_data()
     page.close()

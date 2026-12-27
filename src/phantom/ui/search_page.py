@@ -301,3 +301,24 @@ class SearchPage(QWidget):
             f"Successfully indexed {summary.get('total_files', 0)} files into FTS5 index!",
         )
         self._run_search()
+
+
+class SearchDialog(QWidget):
+    """Floating Ctrl+K popup wrapper around SearchPage."""
+
+    def __init__(self, parent: QWidget | None = None) -> None:
+        super().__init__(parent, Qt.WindowType.Dialog)
+        self.setWindowTitle("Quick Search — Phantom (Ctrl+K)")
+        self.resize(860, 600)
+        layout = QVBoxLayout(self)
+        layout.setContentsMargins(0, 0, 0, 0)
+        self.page = SearchPage(self)
+        layout.addWidget(self.page)
+
+    def open_and_focus(self) -> None:
+        self.page.refresh_projects_dropdown()
+        self.show()
+        self.raise_()
+        self.activateWindow()
+        self.page.search_input.setFocus()
+        self.page.search_input.selectAll()

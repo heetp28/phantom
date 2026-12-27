@@ -1,6 +1,6 @@
 @echo off
 title Phantom Developer Cockpit
-cd /d "%~dp0"
+cd /d "%~dp0.."
 
 if exist ".\.venv\Scripts\pythonw.exe" (
     start "" ".\.venv\Scripts\pythonw.exe" "src\phantom\main.py"

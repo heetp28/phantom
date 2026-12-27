@@ -1,5 +1,5 @@
 from pathlib import Path
-from typing import Any
+from typing import Any, Callable
 
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (
@@ -12,6 +12,7 @@ from PySide6.QtWidgets import (
     QMessageBox,
     QPushButton,
     QSplitter,
+    QTabWidget,
     QTableWidget,
     QTableWidgetItem,
     QTextEdit,
@@ -34,29 +35,41 @@ from phantom.modules.servers.profiles import (
     auto_generate_profiles_for_project,
     get_launch_profiles,
 )
+from phantom.ui.servers_page import ServersPage
 
 
 class ProjectsPage(QWidget):
     """Full-featured project management, detection, and launcher hub."""
 
-    def __init__(self, parent: QWidget | None = None) -> None:
+    def __init__(
+        self,
+        ai_callback: Callable[..., None] | None = None,
+        parent: QWidget | None = None,
+    ) -> None:
         super().__init__(parent)
         self._selected_project_id: int | None = None
         self._projects_data: list[dict[str, Any]] = []
+        self.ai_callback = ai_callback
         self._build_ui()
         self.refresh_projects()
 
     def _build_ui(self) -> None:
-        main_layout = QVBoxLayout(self)
-        main_layout.setContentsMargins(24, 20, 24, 20)
+        outer_layout = QVBoxLayout(self)
+        outer_layout.setContentsMargins(16, 12, 16, 12)
+        outer_layout.setSpacing(10)
+
+        self.tabs = QTabWidget()
+        repos_tab = QWidget()
+        main_layout = QVBoxLayout(repos_tab)
+        main_layout.setContentsMargins(12, 14, 12, 12)
         main_layout.setSpacing(14)
 
         # Header & Action Toolbar
         header = QHBoxLayout()
         title_box = QVBoxLayout()
-        title = QLabel("Projects Manager")
+        title = QLabel("Projects & Servers")
         title.setObjectName("headerTitle")
-        subtitle = QLabel("Auto-detect technologies, inspect Git status, and launch developer tools")
+        subtitle = QLabel("Auto-detect technologies, inspect Git status, launch tools, and run dev servers")
         subtitle.setObjectName("headerSubtitle")
         title_box.addWidget(title)
         title_box.addWidget(subtitle)
@@ -177,6 +190,10 @@ class ProjectsPage(QWidget):
 
         maint_row.addWidget(self.btn_re_scan)
         maint_row.addWidget(self.btn_git_history)
+        self.btn_ask_ai = QPushButton("🤖 Ask AI")
+        self.btn_ask_ai.setToolTip("Open Phantom AI focused on this project")
+        self.btn_ask_ai.clicked.connect(self._ask_ai_about_project)
+        maint_row.addWidget(self.btn_ask_ai)
         maint_row.addWidget(self.btn_remove)
         ins_layout.addLayout(maint_row)
 
@@ -184,10 +201,26 @@ class ProjectsPage(QWidget):
         splitter.setSizes([650, 400])
         main_layout.addWidget(splitter, 1)
 
+        self.servers_tab = ServersPage(ai_callback=self.ai_callback)
+        self.tabs.addTab(repos_tab, "📁 Repositories")
+        self.tabs.addTab(self.servers_tab, "🚀 Servers & Tasks")
+        self.tabs.currentChanged.connect(self._on_tab_changed)
+        outer_layout.addWidget(self.tabs)
+
+    def _on_tab_changed(self, index: int) -> None:
+        if index == 1:
+            self.servers_tab.refresh_profiles()
+
+    def show_servers_tab(self) -> None:
+        self.tabs.setCurrentIndex(1)
+        self.servers_tab.refresh_profiles()
+
     def refresh_projects(self) -> None:
         """Fetch all projects from SQLite database and populate table."""
         self._projects_data = get_projects()
         self._filter_projects(self.search_input.text())
+        if hasattr(self, "servers_tab") and self.tabs.currentIndex() == 1:
+            self.servers_tab.refresh_profiles()
 
     def _filter_projects(self, filter_text: str = "") -> None:
         query = filter_text.strip().lower()
@@ -255,7 +288,7 @@ class ProjectsPage(QWidget):
             p_names = [f"'{p['name']}' (port: {p['port'] or 'N/A'})" for p in profiles]
             self.ins_profiles_label.setText(f"Launch Profiles ({len(profiles)}): " + ", ".join(p_names))
         else:
-            self.ins_profiles_label.setText("Launch Profiles: None configured (add in Server Control)")
+            self.ins_profiles_label.setText("Launch Profiles: None configured (add in Servers & Tasks tab)")
 
     def _open_action(self, action_func) -> None:
         if self._selected_project_id is None:
@@ -370,6 +403,19 @@ class ProjectsPage(QWidget):
         dlg.setTextFormat(Qt.TextFormat.RichText)
         dlg.setText("<br><br>".join(lines))
         dlg.exec()
+
+    def _ask_ai_about_project(self) -> None:
+        if not self.ai_callback:
+            return
+        if self._selected_project_id is None:
+            QMessageBox.information(self, "Select Project", "Please select a project first.")
+            return
+        project = get_project(self._selected_project_id)
+        name = project["name"] if project else "this project"
+        self.ai_callback(
+            f"Summarize the project '{name}', its recent git activity, and suggested next steps.",
+            project_id=self._selected_project_id,
+        )
 
     def _scaffold_project_dialog(self) -> None:
         """Open the New Project scaffolding wizard."""

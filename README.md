@@ -1,53 +1,28 @@
 # Phantom 👻
 
-**Windows-first · Local-first · Modular Architecture**
+**Windows-first · Local-first · Streamlined Developer Cockpit**
 
-Phantom is your personal developer cockpit and computer hub: one application that helps you manage coding projects, find files, organize college study materials, monitor hardware and development ports, control development servers, back up your work with checksum verification, interact with everything through a local AI assistant, and pair seamlessly with your Android phone via **Phantom Controller v2**.
-
-Phantom is completely useful without AI, runs 100% on your own computer, and is organized into modular independent subsystems.
+Phantom is a local-first personal developer cockpit for Windows: manage coding projects and dev servers together, search your files with `Ctrl+K`, monitor hardware and dev ports, summarize stored documents, annotate your screen transparently, chat with local Ollama AI, and pair with your Android phone via **Phantom Controller**.
 
 ---
 
-## Key Features
+## Pages (7 Tabs + Quick Popups)
 
-1. **Project Cockpit & Manager**
-   - Automatic technology and framework detection (Python, JS/TS, C#/.NET, Java, Rust, Go, PHP, Docker).
-   - Git branch inspection, dirty state tracker, latest commit metadata.
-   - One-click launch actions: File Explorer, VS Code, Cursor, Windsurf, custom IDE, Windows Terminal, PowerShell, CMD.
-   - Batch recursive project scanning (`Scan Directory...`) and custom developer notes/tagging.
+1. **Dashboard** — live metrics, recent projects, quick actions, and recent activity.
+2. **Projects & Servers** — two tabs in one page:
+   - *Repositories:* auto-detect language/framework, inspect Git status/history, launch Explorer/Editor/Terminal, scaffold new projects, and scan folders.
+   - *Servers & Tasks:* launch profiles, port conflict checks, live stdout/stderr viewer, and Start All / Stop All.
+3. **System & Ports** — real-time CPU, RAM, Disk, Network telemetry, active processes, and 1-click port freeing (`psutil`).
+4. **Document Summary** — import PDFs, `.docx`, and Markdown notes to extract text and auto-generate summaries, flashcards, and quizzes.
+5. **Phantom AI** — optional local Ollama integration (`http://localhost:11434`) with offline diagnostic fallback.
+6. **Controller** — wireless phone companion (Wi-Fi/Bluetooth + Rust `phantom_engine.exe` sidecar) with QR code pairing, file access, screen mirroring, and shared clipboard.
+7. **Settings** — editor & terminal preferences, Ollama endpoint/model, Windows boot auto-start, desktop/Start Menu shortcuts, and data folder access.
 
-2. **Universal Full-Text Search (SQLite FTS5)**
-   - High-speed indexed full-text search across registered projects and imported documents.
-   - Contextual matching snippets with search term highlighting and line/page citations.
-   - Automatic credential guard excluding `.env`, `*.pem`, `id_rsa`, `node_modules`, `.venv`, `.git`, and build folders.
-
-3. **System Telemetry & Port Inspector**
-   - Real-time hardware utilization via `psutil`: CPU, RAM, Disk, Network I/O.
-   - **Dev Port Inspector** & active process manager.
-
-4. **Server & Task Control**
-   - Reusable launch profiles, port conflict detection, live streaming terminal log viewer, and Start All / Stop All.
-
-5. **College Knowledge Base & Study Library**
-   - Ingests PDFs, `.docx`, and Markdown notes with auto-generated notes, flashcards, and quiz questions.
-
-6. **Backups & Disaster Recovery**
-   - Automated `.zip` snapshots with SHA-256 verification, retention pruning, and safe restore.
-
-7. **Phantom AI Assistant**
-   - Local Ollama integration (`http://localhost:11434`) with context injection and built-in offline fallback.
-
-8. **Wireless Controller & Mobile Companion (Phantom Controller v2)**
-   - Integrated **🎮 Controller** tab managing both the Python Wi-Fi/Bluetooth companion server (`TCP 47500` / `UDP 47501` / Discovery `UDP 47502` / Bluetooth RFCOMM ch `4`) and the **Rust File Engine v2** sidecar (`phantom_engine.exe`, `TCP 47503` / `UDP 47504` / IPC `127.0.0.1:47505`).
-   - Live **QR Code** pairing preview (`qrcode` + `pillow`), copyable `phantom://pair` Quick-Pair link, connected phone live IP readout, and device revocation.
-   - **Bidirectional File Access:** Serve all PC drives & folders to your phone via Rust, and **📱 Browse Phone Files** (`Download/`, port `47506`) directly from Cockpit.
-   - **Bidirectional Screen Mirror:** On-demand PC → Phone JPEG mirror (`TCP 47507`, zero CPU when idle) and **📺 View Phone Screen** (`TCP 47508`, Android `MediaProjection`).
-   - **Common Shared Clipboard:** **📋 Common Clipboard** dialog right in the Windows system tray synced with the Android app.
-   - Driverless keyboard/mouse gamepad mapping with live remapping from the phone.
-
-9. **File Explorer Context Menu & Desktop Polish**
-   - **Add to Phantom:** Right-click any folder (or empty space inside a folder) in Windows File Explorer to add it directly to your Phantom tray bookmarks. Enable via `Install_Explorer_Context_Menu.bat` (no Admin required; remove with `Uninstall_Explorer_Context_Menu.bat`).
-   - Vesper-inspired dark theme, Windows System Tray (`QSystemTrayIcon`), optional silent auto-start on boot (`Phantom.vbs`).
+**Global Quick Tools (Header Bar / System Tray):**
+- **`Ctrl+K` Quick Search** — floating full-text SQLite FTS5 search popup across projects and documents (excludes `.env`, keys, `node_modules`, `.venv`, `.git`).
+- **Quick Notes & Clipboard** — tabbed dialog combining the auto-saving developer Scratchpad and Common Clipboard.
+- **Blackboard / Screen Annotator** — fullscreen transparent screen drawing (`T`), freeze mode (`F`), chalkboard, and whiteboard.
+- **Quick Launcher Bookmarks** — tray-accessible folders, URLs, and apps with adaptive browse dialogs.
 
 ---
 
@@ -55,48 +30,40 @@ Phantom is completely useful without AI, runs 100% on your own computer, and is 
 
 - Windows 10 or later
 - Python 3.10 or later
-- Dependencies (see `requirements.txt`): `PySide6`, `psutil`, `pymupdf`, `python-docx`, `fastapi`, `uvicorn`, `requests`, `pydantic`, `qrcode`, `pillow`, `pytest`
+- Dependencies defined in `pyproject.toml`: `PySide6`, `psutil`, `pymupdf`, `python-docx`, `requests`, `qrcode`, `pillow` (plus `pytest` for tests)
 - Optional: **Rust** (`cargo`) to rebuild `phantom_engine.exe` from the Controller repo
 
 ---
 
 ## Quick Start
 
-Activate the virtual environment:
 ```powershell
+# Activate virtual environment
 .\.venv\Scripts\activate
-```
 
-Install dependencies:
-```powershell
-.\.venv\Scripts\pip install -r requirements.txt
-```
+# Install project & test dependencies
+.\.venv\Scripts\pip install -e ".[test]"
 
-Open required Windows Firewall ports (run once as Admin):
-```powershell
-.\Allow_Firewall.bat
-```
-
-*(Optional)* Add **"Add to Phantom"** to Windows File Explorer right-click menu:
-```powershell
-.\Install_Explorer_Context_Menu.bat
-```
-
-Run Phantom:
-```powershell
+# Run Phantom
 .\.venv\Scripts\python -m phantom.main
-```
 
-Run the automated test suite:
-```powershell
+# Run tests
 .\.venv\Scripts\pytest -v
 ```
+
+### Helper Scripts (`scripts/`)
+
+- `scripts\Run_Phantom.bat` — launch Phantom from the repo root.
+- `scripts\Setup_App.bat` — configure virtual env, Windows startup auto-launch, and shortcuts.
+- `scripts\Install_Explorer_Context_Menu.bat` — add **"Add to Phantom"** to Windows File Explorer right-click menu (no Admin required).
+- `scripts\Uninstall_Explorer_Context_Menu.bat` — remove the File Explorer context menu entry.
 
 ---
 
 ## Data & Log Locations
 
-- **Database**: `%LOCALAPPDATA%\Phantom\phantom.db`
+All application state is unified in a single SQLite database:
+
+- **Database**: `%LOCALAPPDATA%\Phantom\phantom.db` (projects, launch profiles, settings, activity log, launcher bookmarks, document summaries, FTS5 indexes, and paired controller devices)
+  - Existing `directory.json` and `data\controller_trusted_devices.json` files are automatically imported on first run when their SQLite tables are empty.
 - **Logs**: `%LOCALAPPDATA%\Phantom\logs\phantom.log`
-- **Backups**: `%LOCALAPPDATA%\Phantom\backups\`
-- **Paired controller devices**: `data\controller_trusted_devices.json`

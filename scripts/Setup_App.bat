@@ -1,7 +1,7 @@
 @echo off
 setlocal EnableDelayedExpansion
 title Setup Phantom App & Auto-Start
-cd /d "%~dp0"
+cd /d "%~dp0.."
 
 echo =======================================================
 echo          PHANTOM — DESKTOP APP SETUP

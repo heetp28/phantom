@@ -1,8 +1,6 @@
 from pathlib import Path
 import pytest
-from fastapi.testclient import TestClient
 
-from phantom.api.routes import app
 from phantom.core.database import initialize_database
 from phantom.modules.launcher.manager import (
     add_launcher_bookmark,
@@ -17,8 +15,6 @@ from phantom.modules.projects.scaffolder import (
     scaffold_project,
     validate_project_name,
 )
-
-client = TestClient(app)
 
 
 @pytest.fixture(autouse=True)
@@ -119,40 +115,3 @@ def test_launcher_bookmarks_crud():
 def test_default_workspace():
     set_default_workspace("D:/MyProjects")
     assert get_default_workspace() == "D:/MyProjects"
-
-
-def test_api_launcher_routes():
-    # 1. Get launcher data
-    resp = client.get("/api/launcher")
-    assert resp.status_code == 200
-    data = resp.json()
-    assert "categories" in data
-    assert "default" in data
-
-    # 2. Add bookmark via API
-    resp = client.post(
-        "/api/launcher/add",
-        json={"category": "URLs", "name": "PythonDocs", "target": "https://docs.python.org"},
-    )
-    assert resp.status_code == 200
-    assert resp.json()["status"] == "added"
-
-    # Verify it appears in GET
-    resp = client.get("/api/launcher")
-    assert "PythonDocs" in resp.json()["categories"]["URLs"]
-
-    # 3. Open non-existent target should fail
-    resp = client.post(
-        "/api/launcher/open",
-        json={"category": "Files", "target": "Z:/NonExistentPath/File.txt"},
-    )
-    assert resp.status_code == 400
-
-    # 4. Remove bookmark via API
-    resp = client.request(
-        "DELETE",
-        "/api/launcher/remove",
-        json={"category": "URLs", "name": "PythonDocs"},
-    )
-    assert resp.status_code == 200
-    assert resp.json()["status"] == "removed"
