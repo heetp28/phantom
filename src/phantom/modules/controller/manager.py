@@ -41,10 +41,48 @@ class ControllerServerManager:
         self._stop_event: asyncio.Event | None = None
         self._ready = threading.Event()
         self._error: str | None = None
+        self._cached_engine_status: dict[str, Any] | None = None
+        self._ipc_poll_thread: threading.Thread | None = None
+        self._ghost_handler: Any = None
+        self._ghost_disconnect_handler: Any = None
+        self._peer_permission_handler: Any = None
 
         base = data_dir or (Path(__file__).resolve().parents[4] / "data")
         self._store_path = base / "controller_trusted_devices.json"
         self.pairing = PairingManager(store_path=self._store_path)
+
+        # Background IPC cache updater so the Qt UI thread never blocks on HTTP.
+        self._ipc_poll_thread = threading.Thread(
+            target=self._ipc_cache_loop,
+            name="PhantomEngineIpcPoll",
+            daemon=True,
+        )
+        self._ipc_poll_thread.start()
+
+    def _ipc_cache_loop(self) -> None:
+        import time
+
+        while True:
+            self._cached_engine_status = self._query_engine_ipc()
+            time.sleep(2.5)
+
+    def set_peer_permission_callback(self, callback: Any) -> None:
+        self._peer_permission_handler = callback
+        if self._server is not None:
+            self._server.peer_permission_callback = callback
+
+    def set_ghost_callbacks(self, on_event: Any, on_disconnect: Any) -> None:
+        self._ghost_handler = on_event
+        self._ghost_disconnect_handler = on_disconnect
+        if self._server is not None:
+            self._server.ghost_callback = on_event
+            self._server.ghost_disconnect_callback = on_disconnect
+
+    def click_real_mouse(self, button: str, action: str) -> None:
+        srv = self._server
+        loop = self._loop
+        if srv is not None and loop is not None:
+            loop.call_soon_threadsafe(srv.inputs.mouse.click, button, action)
 
     def _find_engine_exe(self) -> Path | None:
         candidates = [
@@ -129,6 +167,9 @@ class ControllerServerManager:
                         discovery_port=discovery_port,
                     )
                     self._server = PhantomServer(cfg, self.pairing, inputs)
+                    self._server.ghost_callback = self._ghost_handler
+                    self._server.ghost_disconnect_callback = self._ghost_disconnect_handler
+                    self._server.peer_permission_callback = self._peer_permission_handler
                     loop.run_until_complete(self._server.start())
                     bt = BluetoothRfcommServer(self._server, channel=4)
                     if bt.start():
@@ -187,7 +228,7 @@ class ControllerServerManager:
 
     def get_status(self) -> dict[str, Any]:
         srv = self._server
-        engine = self._query_engine_ipc()
+        engine = self._cached_engine_status
         active_sessions = (
             [
                 {

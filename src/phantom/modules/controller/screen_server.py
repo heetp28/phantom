@@ -33,6 +33,32 @@ def has_active_viewer(within_seconds: float = 3.0) -> bool:
 class _ScreenHandler(BaseHTTPRequestHandler):
     def do_GET(self) -> None:  # noqa: N802
         global _last_viewer_ts
+        if self.path.startswith("/stream"):
+            self.send_response(200)
+            self.send_header("Content-Type", "multipart/x-mixed-replace; boundary=frame")
+            self.send_header("Cache-Control", "no-store")
+            self.end_headers()
+            try:
+                last_sent = b""
+                while True:
+                    _last_viewer_ts = time.monotonic()
+                    with _frame_lock:
+                        data = _latest_jpeg
+                    if data and data is not last_sent:
+                        last_sent = data
+                        self.wfile.write(
+                            b"--frame\r\nContent-Type: image/jpeg\r\nContent-Length: "
+                            + str(len(data)).encode("ascii")
+                            + b"\r\n\r\n"
+                            + data
+                            + b"\r\n"
+                        )
+                        self.wfile.flush()
+                    time.sleep(0.05)
+            except OSError:
+                return
+            return
+
         if self.path.startswith("/frame"):
             _last_viewer_ts = time.monotonic()
             with _frame_lock:

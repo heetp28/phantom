@@ -46,7 +46,7 @@ class BluetoothRfcommServer:
                 socket.BTPROTO_RFCOMM,
             )
             sock.bind(("00:00:00:00:00:00", self._channel))
-            sock.listen(1)
+            sock.listen(4)
             sock.settimeout(1.0)
             self._sock = sock
             self._running = True
@@ -88,7 +88,12 @@ class BluetoothRfcommServer:
                 break
             bt_addr = str(addr[0]) if addr else "bluetooth"
             logger.info("Bluetooth client connected from %s", bt_addr)
-            self._handle_client(client, bt_addr)
+            threading.Thread(
+                target=self._handle_client,
+                args=(client, bt_addr),
+                name=f"PhantomBT-{bt_addr}",
+                daemon=True,
+            ).start()
 
     def _handle_client(self, client: socket.socket, bt_addr: str) -> None:
         from .protocol import encode_tcp_line

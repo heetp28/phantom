@@ -52,11 +52,16 @@ AUTHENTICATED_TYPES = frozenset({
     "mouse_move",
     "mouse_scroll",
     "mouse_click",
+    "ghost_cursor_move",
+    "ghost_cursor_click",
     "text_input",
     "key",
     "set_gamepad_mapping",
     "clipboard_get",
     "clipboard_set",
+    "bookmarks_list",
+    "bookmark_open",
+    "quick_action",
     "release_all",
 })
 

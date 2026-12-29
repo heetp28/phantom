@@ -1,0 +1,12 @@
+{
+  "cockpit": {
+    "version": "1.0.0",
+    "notes": "Initial v1.0.0 release with Phantom Controller v3 support.",
+    "url": "https://github.com/heetp28/phantom/releases/latest"
+  },
+  "controller": {
+    "version": "0.2.0",
+    "notes": "Initial v0.2.0 release with Ghost Cursor, Peer Phone Files, and Keep-Alive.",
+    "apk_url": "https://github.com/heetp28/phantom/releases/latest"
+  }
+}
