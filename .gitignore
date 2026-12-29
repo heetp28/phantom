@@ -19,6 +19,7 @@ directory.json
 # Build artifacts & binaries
 *.apk
 *.aab
+*.exe
 
 # Secrets and local configuration
 .env

@@ -347,11 +347,22 @@ class PhantomMainWindow(QMainWindow):
 
         icon = self.windowIcon()
         if icon.isNull():
-            icon_path = Path("assets/file.ico")
-            if icon_path.is_file():
-                icon = QIcon(str(icon_path))
-            else:
-                icon = self.style().standardIcon(self.style().StandardPixmap.SP_ComputerIcon)
+            icon = QApplication.windowIcon()
+        if icon.isNull():
+            import sys
+            candidates = []
+            if getattr(sys, "frozen", False):
+                meipass = getattr(sys, "_MEIPASS", None)
+                if meipass:
+                    candidates.append(Path(meipass) / "assets" / "file.ico")
+                candidates.append(Path(sys.executable).resolve().parent / "assets" / "file.ico")
+            candidates.append(Path(__file__).resolve().parents[3] / "assets" / "file.ico")
+            for icon_path in candidates:
+                if icon_path.is_file():
+                    icon = QIcon(str(icon_path))
+                    break
+        if icon.isNull():
+            icon = self.style().standardIcon(self.style().StandardPixmap.SP_ComputerIcon)
         self.tray_icon.setIcon(icon)
 
         self.tray_menu = QMenu()

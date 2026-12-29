@@ -85,11 +85,19 @@ class ControllerServerManager:
             loop.call_soon_threadsafe(srv.inputs.mouse.click, button, action)
 
     def _find_engine_exe(self) -> Path | None:
-        candidates = [
+        import sys
+
+        candidates = []
+        if getattr(sys, "frozen", False):
+            meipass = getattr(sys, "_MEIPASS", None)
+            if meipass:
+                candidates.append(Path(meipass) / "assets" / "phantom_engine.exe")
+            candidates.append(Path(sys.executable).resolve().parent / "assets" / "phantom_engine.exe")
+        candidates.extend([
             Path(__file__).resolve().parents[4] / "assets" / "phantom_engine.exe",
             Path(__file__).resolve().parents[4] / "data" / "phantom_engine.exe",
             Path(r"D:\Heet\CodingProjects\Controller\engine\target\release\phantom_engine.exe"),
-        ]
+        ])
         for path in candidates:
             if path.is_file():
                 return path
