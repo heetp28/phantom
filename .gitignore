@@ -10,9 +10,15 @@ dist/
 
 # Local user data
 data/
+directory.json
 *.db
 *.db-shm
 *.db-wal
+*.log
+
+# Build artifacts & binaries
+*.apk
+*.aab
 
 # Secrets and local configuration
 .env
