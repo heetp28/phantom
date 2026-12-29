@@ -1,7 +1,8 @@
 from pathlib import Path
+import threading
 from typing import Callable
 
-from PySide6.QtCore import QTimer
+from PySide6.QtCore import QTimer, Signal
 from PySide6.QtGui import QAction, QCloseEvent, QIcon, QKeySequence, QShortcut
 from PySide6.QtWidgets import (
     QApplication,
@@ -10,6 +11,7 @@ from PySide6.QtWidgets import (
     QLabel,
     QMainWindow,
     QMenu,
+    QMessageBox,
     QPushButton,
     QStackedWidget,
     QSystemTrayIcon,
@@ -21,6 +23,12 @@ from PySide6.QtWidgets import (
 
 from phantom.core.config import APP_NAME, APP_VERSION
 from phantom.core.database import get_setting, set_setting
+from phantom.core.updater import (
+    DEFAULT_UPDATE_MANIFEST_URL,
+    UpdateCheckResult,
+    apply_update,
+    check_for_cockpit_update,
+)
 from phantom.core.startup import (
     disable_windows_startup,
     enable_windows_startup,
@@ -130,6 +138,8 @@ class PhantomMainWindow(QMainWindow):
         "Settings",
     ]
 
+    _update_prompt_signal = Signal(object)
+
     def __init__(self) -> None:
         super().__init__()
         self.setWindowTitle(f"{APP_NAME} — Personal Developer Cockpit")
@@ -141,6 +151,7 @@ class PhantomMainWindow(QMainWindow):
         self._page_placeholders: list[QWidget] = []
         self._search_dlg = None
         self._quick_notes_dlg: QuickNotesDialog | None = None
+        self._update_prompt_signal.connect(self._show_update_prompt)
 
         self._build_ui()
         self._setup_shortcuts()
@@ -156,6 +167,41 @@ class PhantomMainWindow(QMainWindow):
         self._ui_timer.timeout.connect(self._on_ui_tick)
         self._ui_timer.start(2500)
         self._on_ui_tick()
+
+        # Non-blocking update check shortly after launch (asks permission before updating)
+        QTimer.singleShot(3000, self._maybe_check_for_updates)
+
+    def _maybe_check_for_updates(self) -> None:
+        if get_setting("auto_check_updates", "1") != "1":
+            return
+        url = get_setting("update_manifest_url", DEFAULT_UPDATE_MANIFEST_URL)
+
+        def _worker() -> None:
+            result = check_for_cockpit_update(manifest_url=url)
+            if result.status == "update_available":
+                self._update_prompt_signal.emit(result)
+
+        threading.Thread(target=_worker, daemon=True).start()
+
+    def _show_update_prompt(self, result: UpdateCheckResult) -> None:
+        notes_block = f"\n\nRelease notes:\n{result.notes}" if result.notes else ""
+        reply = QMessageBox.question(
+            self,
+            "Phantom Update Available",
+            f"A new version of Phantom Cockpit is available!\n\n"
+            f"Current: v{result.current_version}\n"
+            f"Latest:  v{result.latest_version}{notes_block}\n\n"
+            f"Do you want to update now?",
+            QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+            QMessageBox.StandardButton.Yes,
+        )
+        if reply == QMessageBox.StandardButton.Yes:
+            ok, msg = apply_update(result.download_url)
+            QMessageBox.information(
+                self,
+                "Update Complete" if ok else "Update",
+                msg,
+            )
 
     def _build_ui(self) -> None:
         root = QWidget()

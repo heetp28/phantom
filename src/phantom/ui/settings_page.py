@@ -1,6 +1,7 @@
 from pathlib import Path
+import threading
 
-from PySide6.QtCore import Qt
+from PySide6.QtCore import Qt, Signal
 from PySide6.QtWidgets import (
     QCheckBox,
     QComboBox,
@@ -17,11 +18,18 @@ from PySide6.QtWidgets import (
 )
 
 from phantom.core.config import (
+    APP_VERSION,
     DEFAULT_OLLAMA_MODEL,
     DEFAULT_OLLAMA_URL,
     get_data_directory,
 )
 from phantom.core.database import get_setting, set_setting
+from phantom.core.updater import (
+    DEFAULT_UPDATE_MANIFEST_URL,
+    UpdateCheckResult,
+    apply_update,
+    check_for_cockpit_update,
+)
 from phantom.core.startup import (
     create_desktop_shortcut,
     create_start_menu_shortcut,
@@ -35,8 +43,11 @@ from phantom.modules.projects.launcher import open_folder
 class SettingsPage(QWidget):
     """Streamlined application settings page with uncompressed controls."""
 
+    _update_result_signal = Signal(object)
+
     def __init__(self, parent: QWidget | None = None) -> None:
         super().__init__(parent)
+        self._update_result_signal.connect(self._on_update_result)
         self._build_ui()
         self.load_settings()
 
@@ -238,6 +249,49 @@ class SettingsPage(QWidget):
         cd_layout.addLayout(data_row)
 
         layout.addWidget(card_desk)
+
+        # CARD 4: Software Updates (GitHub Releases / version.json)
+        card_upd = QFrame()
+        card_upd.setObjectName("card")
+        cu_layout = QVBoxLayout(card_upd)
+        cu_layout.setContentsMargins(20, 18, 20, 18)
+        cu_layout.setSpacing(12)
+
+        cu_head = QLabel("🔄 Software Updates")
+        cu_head.setStyleSheet("font-size: 15px; font-weight: 800; color: #f1f5f9;")
+        cu_layout.addWidget(cu_head)
+
+        self.lbl_version = QLabel(f"Installed Version: v{APP_VERSION}")
+        self.lbl_version.setStyleSheet("color: #cbd5e1; font-size: 13px; font-weight: 600;")
+        cu_layout.addWidget(self.lbl_version)
+
+        self.chk_auto_update = QCheckBox("Automatically check for updates on startup")
+        self.chk_auto_update.setStyleSheet("font-size: 13px; font-weight: 600; color: #f1f5f9;")
+        self.chk_auto_update.setChecked(True)
+        cu_layout.addWidget(self.chk_auto_update)
+
+        upd_url_lbl = QLabel("Update Manifest URL (version.json):")
+        upd_url_lbl.setStyleSheet("color: #cbd5e1; font-size: 12px; font-weight: 600;")
+        cu_layout.addWidget(upd_url_lbl)
+
+        self.update_url_input = QLineEdit()
+        self.update_url_input.setPlaceholderText(DEFAULT_UPDATE_MANIFEST_URL)
+        self.update_url_input.setMinimumHeight(38)
+        cu_layout.addWidget(self.update_url_input)
+
+        upd_row = QHBoxLayout()
+        upd_row.setSpacing(12)
+        self.btn_check_updates = QPushButton("🔍 Check for Updates")
+        self.btn_check_updates.setMinimumHeight(38)
+        self.btn_check_updates.clicked.connect(self._check_updates_clicked)
+        self.lbl_update_status = QLabel("")
+        self.lbl_update_status.setStyleSheet("color: #94a3b8; font-size: 12px;")
+        self.lbl_update_status.setWordWrap(True)
+        upd_row.addWidget(self.btn_check_updates)
+        upd_row.addWidget(self.lbl_update_status, 1)
+        cu_layout.addLayout(upd_row)
+
+        layout.addWidget(card_upd)
         layout.addStretch()
 
         scroll.setWidget(scroll_content)
@@ -261,6 +315,8 @@ class SettingsPage(QWidget):
         self.ollama_model_input.setText(get_setting("ollama_model", DEFAULT_OLLAMA_MODEL))
         self.chk_tray.setChecked(get_setting("minimize_to_tray", "1") == "1")
         self.chk_startup.setChecked(is_startup_enabled() or get_setting("start_on_boot", "1") == "1")
+        self.chk_auto_update.setChecked(get_setting("auto_check_updates", "1") == "1")
+        self.update_url_input.setText(get_setting("update_manifest_url", DEFAULT_UPDATE_MANIFEST_URL))
 
     def save_settings(self) -> None:
         """Save settings to database and sync startup behavior."""
@@ -277,6 +333,11 @@ class SettingsPage(QWidget):
         set_setting("ollama_url", self.ollama_url_input.text().strip() or DEFAULT_OLLAMA_URL)
         set_setting("ollama_model", self.ollama_model_input.text().strip() or DEFAULT_OLLAMA_MODEL)
         set_setting("minimize_to_tray", "1" if self.chk_tray.isChecked() else "0")
+        set_setting("auto_check_updates", "1" if self.chk_auto_update.isChecked() else "0")
+        set_setting(
+            "update_manifest_url",
+            self.update_url_input.text().strip() or DEFAULT_UPDATE_MANIFEST_URL,
+        )
 
         if self.chk_startup.isChecked():
             enable_windows_startup()
@@ -308,3 +369,49 @@ class SettingsPage(QWidget):
         )
         if file_path:
             self.editor_input.setText(file_path)
+
+    def _check_updates_clicked(self) -> None:
+        url = self.update_url_input.text().strip() or DEFAULT_UPDATE_MANIFEST_URL
+        self.btn_check_updates.setEnabled(False)
+        self.lbl_update_status.setText("Checking GitHub for updates...")
+        self.lbl_update_status.setStyleSheet("color: #94a3b8; font-size: 12px;")
+
+        def _worker() -> None:
+            result = check_for_cockpit_update(manifest_url=url)
+            self._update_result_signal.emit(result)
+
+        threading.Thread(target=_worker, daemon=True).start()
+
+    def _on_update_result(self, result: UpdateCheckResult) -> None:
+        self.btn_check_updates.setEnabled(True)
+        if result.status == "update_available":
+            self.lbl_update_status.setText(f"Update available: v{result.latest_version}")
+            self.lbl_update_status.setStyleSheet("color: #38bdf8; font-size: 12px; font-weight: 700;")
+            notes_block = f"\n\nRelease notes:\n{result.notes}" if result.notes else ""
+            reply = QMessageBox.question(
+                self,
+                "Phantom Update Available",
+                f"A new version of Phantom Cockpit is available!\n\n"
+                f"Current: v{result.current_version}\n"
+                f"Latest:  v{result.latest_version}{notes_block}\n\n"
+                f"Do you want to update now?",
+                QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+                QMessageBox.StandardButton.Yes,
+            )
+            if reply == QMessageBox.StandardButton.Yes:
+                ok, msg = apply_update(result.download_url)
+                if ok:
+                    QMessageBox.information(self, "Update Complete", msg)
+                else:
+                    QMessageBox.information(self, "Update", msg)
+        elif result.status == "up_to_date":
+            self.lbl_update_status.setText(f"Up to date (v{result.current_version}).")
+            self.lbl_update_status.setStyleSheet("color: #22c55e; font-size: 12px;")
+        else:
+            self.lbl_update_status.setText("Could not reach update server.")
+            self.lbl_update_status.setStyleSheet("color: #f59e0b; font-size: 12px;")
+            QMessageBox.warning(
+                self,
+                "Update Check Failed",
+                f"Could not check for updates online.\n\n{result.error}",
+            )

@@ -83,6 +83,9 @@ class PhantomServer:
         self._discovery_transport: asyncio.DatagramTransport | None = None
         self._watchdog_task: asyncio.Task[None] | None = None
         self._stopped = asyncio.Event()
+        self.ghost_callback: Any = None  # optional (event, session_id, device_name, a, b)
+        self.ghost_disconnect_callback: Any = None  # optional (session_id)
+        self.peer_permission_callback: Any = None  # optional (pc_name, ip, mode) -> bool
 
     @property
     def tcp_port(self) -> int:
@@ -203,8 +206,11 @@ class PhantomServer:
             logger.debug("Controller TCP client %s disconnected abruptly", peer)
         finally:
             if bound_session is not None:
+                if callable(self.ghost_disconnect_callback):
+                    self.ghost_disconnect_callback(bound_session.session_id)
                 self.sessions.remove(bound_session.session_id)
-                self.inputs.release_all()
+                if self.sessions.active_count() == 0:
+                    self.inputs.release_all()
             writer.close()
             try:
                 await writer.wait_closed()
@@ -225,6 +231,34 @@ class PhantomServer:
         try:
             msg = decode_json_object(raw, self.config.max_tcp_line_bytes)
             msg_type = msg["type"]
+
+            if msg_type == "peer_request":
+                peer_name = str(msg.get("pc_name", "Peer PC"))[:64]
+                mode = str(msg.get("mode", "view"))
+                allowed = False
+                if callable(self.peer_permission_callback):
+                    try:
+                        allowed = bool(self.peer_permission_callback(peer_name, client_ip, mode))
+                    except Exception:
+                        allowed = False
+                if not allowed:
+                    return {
+                        "type": "peer_response",
+                        "ok": False,
+                        "message": "Peer access denied by user.",
+                    }, bound_session
+                if bound_session is not None:
+                    self.sessions.remove(bound_session.session_id)
+                session = self.sessions.create(f"peer_{peer_name}", peer_name, client_ip)
+                return {
+                    "type": "peer_response",
+                    "ok": True,
+                    "session_id": session.session_id,
+                    "pc_name": self.config.pc_name or socket.gethostname(),
+                    "mode": mode,
+                    "screen_port": 47507,
+                    "udp_port": self.udp_port,
+                }, session
 
             if msg_type == "pair_request":
                 device, is_new = self.pairing.authenticate_or_pair(
@@ -347,6 +381,20 @@ class PhantomServer:
                 session.released = False
             return None if is_udp else {"type": "ack", "for": "mouse_click"}
 
+        if msg_type == "ghost_cursor_move":
+            dx, dy = parse_mouse_delta(msg)
+            if callable(self.ghost_callback):
+                self.ghost_callback("move", session.session_id, session.device_name, dx, dy)
+            return None
+
+        if msg_type == "ghost_cursor_click":
+            button, action = parse_mouse_click(msg)
+            if callable(self.ghost_callback):
+                self.ghost_callback("click", session.session_id, session.device_name, button, action)
+            else:
+                self.inputs.mouse.click(button, action)
+            return None if is_udp else {"type": "ack", "for": "ghost_cursor_click"}
+
         if msg_type == "text_input":
             text = parse_text_input(msg)
             self.inputs.keyboard.type_text(text)
@@ -383,6 +431,65 @@ class PhantomServer:
                 "session_id": session.session_id,
                 "text": get_clipboard_text()[:4096],
             }
+
+        if msg_type == "bookmarks_list":
+            try:
+                from phantom.modules.launcher.manager import get_all_launcher_items
+                items = get_all_launcher_items()
+            except Exception:
+                items = {}
+            return {
+                "type": "bookmarks_data",
+                "session_id": session.session_id,
+                "bookmarks": items,
+            }
+
+        if msg_type == "bookmark_open":
+            category = str(msg.get("category", "URLs"))
+            target = str(msg.get("target", ""))
+            ok = False
+            if target:
+                try:
+                    from phantom.modules.launcher.manager import launch_target
+                    ok, _ = launch_target(target, category)
+                except Exception:
+                    ok = False
+            return None if is_udp else {"type": "ack", "for": "bookmark_open", "ok": ok}
+
+        if msg_type == "quick_action":
+            action = str(msg.get("action", "")).lower()
+            ok = False
+            if action == "lock_pc":
+                import ctypes
+                try:
+                    ok = bool(ctypes.windll.user32.LockWorkStation())
+                except Exception:
+                    ok = False
+            elif action == "task_manager":
+                self.inputs.keyboard.key_event("CTRL", "down")
+                self.inputs.keyboard.key_event("SHIFT", "down")
+                self.inputs.keyboard.key_event("ESCAPE", "tap")
+                self.inputs.keyboard.key_event("SHIFT", "up")
+                self.inputs.keyboard.key_event("CTRL", "up")
+                ok = True
+            elif action == "snip":
+                self.inputs.keyboard.key_event("WIN", "down")
+                self.inputs.keyboard.key_event("SHIFT", "down")
+                self.inputs.keyboard.key_event("S", "tap")
+                self.inputs.keyboard.key_event("SHIFT", "up")
+                self.inputs.keyboard.key_event("WIN", "up")
+                ok = True
+            elif action == "alt_tab":
+                self.inputs.keyboard.key_event("ALT", "down")
+                self.inputs.keyboard.key_event("TAB", "tap")
+                self.inputs.keyboard.key_event("ALT", "up")
+                ok = True
+            elif action == "show_desktop":
+                self.inputs.keyboard.key_event("WIN", "down")
+                self.inputs.keyboard.key_event("D", "tap")
+                self.inputs.keyboard.key_event("WIN", "up")
+                ok = True
+            return None if is_udp else {"type": "ack", "for": "quick_action", "action": action, "ok": ok}
 
         if msg_type == "release_all":
             self.inputs.release_all()
